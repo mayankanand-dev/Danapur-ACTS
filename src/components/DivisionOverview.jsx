@@ -5,6 +5,24 @@ const DivisionOverview = () => {
   const [selectedTrain, setSelectedTrain] = useState(null);
   const [actionState, setActionState] = useState(null); // 'loading', 'success'
   const [overtakeState, setOvertakeState] = useState('active'); // 'active', 'loading', 'success', 'aborted', 'hidden'
+  const [delayMitigationState, setDelayMitigationState] = useState('active');
+  const [freightSqueezeState, setFreightSqueezeState] = useState('active');
+
+  const handleDelayAction = (action) => {
+    setDelayMitigationState('loading');
+    setTimeout(() => {
+      setDelayMitigationState(action === 'approve' ? 'success' : 'aborted');
+      setTimeout(() => setDelayMitigationState('hidden'), 2000);
+    }, 1200);
+  };
+
+  const handleSqueezeAction = () => {
+    setFreightSqueezeState('loading');
+    setTimeout(() => {
+      setFreightSqueezeState('success');
+      setTimeout(() => setFreightSqueezeState('hidden'), 2000);
+    }, 1200);
+  };
 
   const handleAction = (actionName) => {
     setActionState('loading');
@@ -27,29 +45,47 @@ const DivisionOverview = () => {
     }, 1200);
   };
 
-  // Sections for the division-wide map
-  const sections = [
-    { id: 'DDU', label: 'DDU', width: 5 },
-    { id: 'BXR', label: 'BXR', width: 20 },
-    { id: 'ARA', label: 'ARA', width: 20 },
-    { id: 'DNR', label: 'DNR', width: 15 },
-    { id: 'PNBE', label: 'PNBE', width: 10 },
-    { id: 'FUT', label: 'FUT', width: 15 },
-    { id: 'BKP', label: 'BKP', width: 10 },
-    { id: 'RGD', label: 'RGD', width: 5 }
+  // Sections for the division-wide map with precise X/Y coordinates on the PDF image
+  const sectionCoords = [
+    { id: 'DDU', x: 2, y: 53 },
+    { id: 'BXR', x: 31, y: 48 },
+    { id: 'ARA', x: 50, y: 46 },
+    { id: 'DNR', x: 58, y: 46 },
+    { id: 'PNBE', x: 63, y: 46 },
+    { id: 'FUT', x: 67, y: 46 },
+    { id: 'BKP', x: 72, y: 49 },
+    { id: 'MKA', x: 92, y: 34 },
+    { id: 'RGD', x: 75, y: 70 }
   ];
 
-  // Helper to place trains horizontally based on their section_id
-  const getTrainPosition = (sectionId, idx) => {
-    const sectionIndex = sections.findIndex(s => sectionId.includes(s.id)); // approx match
-    let baseOffset = 10;
-    if (sectionIndex >= 0) {
-       // sum widths up to this section
-       for(let i = 0; i < sectionIndex; i++) {
-         baseOffset += sections[i].width;
-       }
+  // Helper to place trains horizontally and vertically based on their section_id
+  const getTrainPosition = (sectionId, idx, direction = 'UP') => {
+    const parts = (sectionId || '').split('-');
+    let startNode = sectionCoords.find(s => s.id === parts[0]);
+    let endNode = sectionCoords.find(s => s.id === parts[1]);
+    
+    if (!startNode || !endNode) {
+      const match = sectionCoords.find(s => (sectionId || '').includes(s.id));
+      startNode = match || sectionCoords[0];
+      const sIdx = sectionCoords.indexOf(startNode);
+      endNode = sectionCoords[Math.min(sIdx + 1, sectionCoords.length - 1)];
     }
-    return baseOffset + (idx * 5) + 2; // Spread out multiple trains in same section
+
+    // Distribute trains along the line segment
+    const fraction = 0.2 + (idx % 4) * 0.2; 
+    let left = startNode.x + (endNode.x - startNode.x) * fraction;
+    let top = startNode.y + (endNode.y - startNode.y) * fraction;
+    
+    // Offset slightly for UP vs DN lines to prevent visual collision
+    if (direction === 'UP') {
+      top -= 1.5;
+      left -= 0.5;
+    } else {
+      top += 1.5;
+      left += 0.5;
+    }
+    
+    return { left, top };
   };
 
   return (
@@ -111,56 +147,39 @@ const DivisionOverview = () => {
               </div>
             </div>
             
-            {/* Chart Area */}
-            <div className="relative flex-1 bg-surface-bright overflow-hidden min-h-[400px] flex px-8 py-8 items-center" id="prime-chart">
-              
-              {/* Main Realistic Railway Track spanning the whole container */}
-              <div className="absolute w-[calc(100%-4rem)] h-3 left-8 top-1/2 -translate-y-1/2 flex items-center">
-                <div className="absolute w-full h-[2px] bg-zinc-500 top-0"></div>
-                <div className="absolute w-full h-[2px] bg-zinc-500 bottom-0"></div>
-                <div className="absolute w-full h-[12px] bg-[repeating-linear-gradient(90deg,transparent,transparent_8px,#a1a1aa_8px,#a1a1aa_12px)]"></div>
+            <div className="flex-1 w-full bg-surface-bright rounded-lg border border-zinc-200 relative overflow-hidden flex items-center justify-center p-4">
+              <div className="relative h-full shadow-sm rounded border border-zinc-200/50 bg-white" style={{ aspectRatio: '864/612' }}>
+                <img src="/system-map.png" alt="Danapur System Map" className="absolute inset-0 w-full h-full opacity-90" />
+                
+                {/* Trains Overlay */}
+                <div className="absolute inset-0 z-20">
+                  {trainsData.map((train, idx) => {
+                    const pos = getTrainPosition(train.section_id, idx);
+                    const isSelected = selectedTrain === train.train_id;
+                    
+                    let colorClass = 'bg-slate-600';
+                    if (train.train_type === 'VANDE_BHARAT') colorClass = 'bg-primary';
+                    if (train.train_type === 'RAJDHANI') colorClass = 'bg-rose-600';
+                    if (train.train_type === 'EXPRESS' || train.train_type === 'SUPERFAST') colorClass = 'bg-sky-600';
+                    if (train.train_type === 'COMMUTER') colorClass = 'bg-amber-600';
+
+                    return (
+                      <div 
+                        key={train.train_id} 
+                        onClick={(e) => { e.stopPropagation(); setSelectedTrain(train.train_id); }}
+                        style={{ left: `${pos.left}%`, top: `${pos.top}%` }} 
+                        className={`absolute -translate-x-1/2 -translate-y-1/2 group ${colorClass} text-white font-table-num text-[10px] p-1.5 rounded-full shadow-md transition-all duration-300 cursor-pointer flex items-center justify-center ${isSelected ? 'scale-125 z-40 ring-2 ring-white ring-offset-1' : 'hover:scale-110 z-20'}`}
+                      >
+                        <span className="material-symbols-outlined text-[14px]">train</span>
+                        <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 bg-surface-container-highest border border-zinc-200 text-on-surface px-2 py-1.5 rounded shadow-lg whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity z-50 flex flex-col items-center">
+                          <span className="font-bold text-[12px]">{train.train_id}</span>
+                          <span className="font-medium text-[10px] text-zinc-500">{train.train_name}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-
-              {/* Station Nodes */}
-              <div className="absolute w-[calc(100%-4rem)] left-8 top-1/2 -translate-y-1/2 flex justify-between z-10">
-                {sections.map((sec, i) => (
-                   <div key={sec.id} className="flex flex-col items-center gap-2 relative">
-                     {/* Node dot */}
-                     <div className={`w-4 h-4 rounded-full bg-surface-container-lowest border-2 ${sec.id === 'DNR' ? 'border-primary' : 'border-zinc-400'} shadow-sm relative`}>
-                        {sec.id === 'DNR' && <div className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-rose-500 animate-ping"></div>}
-                     </div>
-                     {/* Station Label */}
-                     <span className={`font-table-num text-[11px] ${sec.id === 'DNR' ? 'text-primary font-bold' : 'text-zinc-600'} bg-surface-bright px-1 absolute top-6`}>{sec.label}</span>
-                   </div>
-                ))}
-              </div>
-
-              {/* Trains */}
-              <div className="absolute inset-0">
-                {trainsData.map((train, idx) => {
-                  const pos = getTrainPosition(train.section_id, idx);
-                  const isSelected = selectedTrain === train.train_id;
-                  
-                  let colorClass = 'bg-slate-600';
-                  if (train.train_type === 'VANDE_BHARAT') colorClass = 'bg-primary';
-                  if (train.train_type === 'RAJDHANI') colorClass = 'bg-rose-600';
-                  if (train.train_type === 'EXPRESS' || train.train_type === 'SUPERFAST') colorClass = 'bg-sky-600';
-                  if (train.train_type === 'COMMUTER') colorClass = 'bg-amber-600';
-
-                  return (
-                    <div 
-                      key={train.train_id} 
-                      onClick={() => setSelectedTrain(train.train_id)}
-                      style={{ left: `${pos}%` }} 
-                      className={`absolute top-1/2 -translate-y-1/2 ${idx % 2 === 0 ? '-mt-6' : 'translate-y-3'} ${colorClass} text-white font-table-num text-[10px] px-2 py-1 rounded shadow-md transition-all duration-300 cursor-pointer flex items-center gap-1.5 ${isSelected ? 'scale-125 z-30 ring-2 ring-white ring-offset-1' : 'hover:scale-110 z-20'}`}
-                    >
-                      <span className="material-symbols-outlined text-[14px]">train</span>
-                      <span className="font-semibold">{train.train_id}</span>
-                    </div>
-                  );
-                })}
-              </div>
-
             </div>
           </div>
           
@@ -206,35 +225,6 @@ const DivisionOverview = () => {
 
         {/* Right Column: Workbench & Telemetry (30%) */}
         <div className="w-full lg:w-[30%] flex flex-col gap-gutter min-h-0">
-          {/* Engine Telemetry */}
-          <div className="bg-surface-container-lowest border border-zinc-200 rounded-lg shadow-xs p-card-padding flex-shrink-0">
-            <h3 className="font-label-caps text-zinc-500 mb-4 tracking-wider">CP-SAT Engine Telemetry</h3>
-            <div className="flex items-center justify-center mb-6">
-              <div className="relative w-32 h-32 flex items-center justify-center rounded-full bg-zinc-50 border-4 border-zinc-200">
-                <div className="absolute inset-0 rounded-full border-4 border-primary border-t-transparent border-r-transparent animate-spin" style={{animationDuration: '3s'}}></div>
-                <div className="absolute inset-0 rounded-full border-4 border-secondary border-b-transparent border-l-transparent animate-spin opacity-50" style={{animationDuration: '4s', animationDirection: 'reverse'}}></div>
-                <div className="flex flex-col items-center">
-                  <span className="font-headline-lg text-on-surface">42<span className="text-[14px] text-zinc-400">%</span></span>
-                  <span className="font-label-caps text-zinc-500">LOAD</span>
-                </div>
-              </div>
-            </div>
-            <div className="space-y-3">
-              <div className="flex justify-between items-center text-body-sm">
-                <span className="text-zinc-500">Solver Status</span>
-                <span className="text-secondary font-medium flex items-center gap-1"><div className="w-1.5 h-1.5 rounded-full bg-secondary"></div> RUNNING</span>
-              </div>
-              <div className="flex justify-between items-center text-body-sm">
-                <span className="text-zinc-500">Last Solution</span>
-                <span className="font-table-num text-zinc-700">12s ago</span>
-              </div>
-              <div className="flex justify-between items-center text-body-sm">
-                <span className="text-zinc-500">Memory Usage</span>
-                <span className="font-table-num text-zinc-700">1.2 GB</span>
-              </div>
-            </div>
-          </div>
-          
           {/* Active Interventions / Action Panel */}
           <div className="bg-surface-container-lowest border border-zinc-200 rounded-lg shadow-xs flex-1 flex flex-col overflow-hidden relative min-h-[300px]">
             {selectedTrain ? (
@@ -326,30 +316,64 @@ const DivisionOverview = () => {
                     </div>
                   )}
 
-                  <div className="p-3 border border-amber-100 bg-amber-50/30 rounded-lg relative overflow-hidden">
-                    <div className="absolute left-0 top-0 bottom-0 w-1 bg-amber-500"></div>
-                    <div className="flex justify-between items-start mb-2">
-                      <span className="font-label-caps text-amber-600">DELAY MITIGATION</span>
-                      <span className="font-table-num text-[10px] text-zinc-400">T-minus 12m</span>
+                  {delayMitigationState !== 'hidden' && (
+                    <div className="p-3 border border-amber-100 bg-amber-50/30 rounded-lg relative overflow-hidden transition-all duration-300 min-h-[100px]">
+                      {delayMitigationState === 'loading' && (
+                        <div className="absolute inset-0 bg-white/80 backdrop-blur-sm z-10 flex flex-col items-center justify-center">
+                          <span className="material-symbols-outlined animate-spin text-primary mb-1 text-[20px]">sync</span>
+                          <span className="font-body-sm font-semibold text-zinc-700">Processing...</span>
+                        </div>
+                      )}
+                      {delayMitigationState === 'success' && (
+                        <div className="absolute inset-0 bg-emerald-50 z-10 flex flex-col items-center justify-center">
+                          <span className="material-symbols-outlined text-emerald-600 mb-1 text-[24px]">check_circle</span>
+                          <span className="font-body-sm font-semibold text-emerald-800">Approved</span>
+                        </div>
+                      )}
+                      {delayMitigationState === 'aborted' && (
+                        <div className="absolute inset-0 bg-rose-50 z-10 flex flex-col items-center justify-center">
+                          <span className="material-symbols-outlined text-rose-600 mb-1 text-[24px]">cancel</span>
+                          <span className="font-body-sm font-semibold text-rose-800">Ignored</span>
+                        </div>
+                      )}
+                      <div className="absolute left-0 top-0 bottom-0 w-1 bg-amber-500"></div>
+                      <div className="flex justify-between items-start mb-2">
+                        <span className="font-label-caps text-amber-600">DELAY MITIGATION</span>
+                        <span className="font-table-num text-[10px] text-zinc-400">T-minus 12m</span>
+                      </div>
+                      <p className="text-body-sm text-on-surface leading-snug">13240 Kota-PNBE Exp re-routed via Main Line 2 to preserve +15m delay buffer.</p>
+                      <div className="mt-3 flex gap-2">
+                        <button onClick={() => handleDelayAction('ignore')} className="flex-1 py-1 px-2 bg-white border border-zinc-200 rounded text-[11px] font-medium text-zinc-600 hover:bg-zinc-50 transition-colors cursor-pointer">Ignore</button>
+                        <button onClick={() => handleDelayAction('approve')} className="flex-1 py-1 px-2 bg-amber-500 text-white rounded text-[11px] font-medium hover:bg-amber-600 transition-colors cursor-pointer">Approve</button>
+                      </div>
                     </div>
-                    <p className="text-body-sm text-on-surface leading-snug">13240 Kota-PNBE Exp re-routed via Main Line 2 to preserve +15m delay buffer.</p>
-                    <div className="mt-3 flex gap-2">
-                      <button className="flex-1 py-1 px-2 bg-white border border-zinc-200 rounded text-[11px] font-medium text-zinc-600 hover:bg-zinc-50 transition-colors cursor-pointer">Ignore</button>
-                      <button className="flex-1 py-1 px-2 bg-amber-500 text-white rounded text-[11px] font-medium hover:bg-amber-600 transition-colors cursor-pointer">Approve</button>
-                    </div>
-                  </div>
+                  )}
 
-                  <div className="p-3 border border-emerald-100 bg-emerald-50/30 rounded-lg relative overflow-hidden">
-                    <div className="absolute left-0 top-0 bottom-0 w-1 bg-emerald-500"></div>
-                    <div className="flex justify-between items-start mb-2">
-                      <span className="font-label-caps text-emerald-600">FREIGHT SQUEEZE</span>
-                      <span className="font-table-num text-[10px] text-zinc-400">T-minus 22m</span>
+                  {freightSqueezeState !== 'hidden' && (
+                    <div className="p-3 border border-emerald-100 bg-emerald-50/30 rounded-lg relative overflow-hidden transition-all duration-300 min-h-[100px]">
+                      {freightSqueezeState === 'loading' && (
+                        <div className="absolute inset-0 bg-white/80 backdrop-blur-sm z-10 flex flex-col items-center justify-center">
+                          <span className="material-symbols-outlined animate-spin text-primary mb-1 text-[20px]">sync</span>
+                          <span className="font-body-sm font-semibold text-zinc-700">Calculating Slot...</span>
+                        </div>
+                      )}
+                      {freightSqueezeState === 'success' && (
+                        <div className="absolute inset-0 bg-emerald-50 z-10 flex flex-col items-center justify-center">
+                          <span className="material-symbols-outlined text-emerald-600 mb-1 text-[24px]">check_circle</span>
+                          <span className="font-body-sm font-semibold text-emerald-800">Rake Injected</span>
+                        </div>
+                      )}
+                      <div className="absolute left-0 top-0 bottom-0 w-1 bg-emerald-500"></div>
+                      <div className="flex justify-between items-start mb-2">
+                        <span className="font-label-caps text-emerald-600">FREIGHT SQUEEZE</span>
+                        <span className="font-table-num text-[10px] text-zinc-400">T-minus 22m</span>
+                      </div>
+                      <p className="text-body-sm text-on-surface leading-snug">Slot identified for BOXN-NTPC between 12309 and 12310 crossing window.</p>
+                      <div className="mt-3 flex gap-2">
+                        <button onClick={handleSqueezeAction} className="flex-1 py-1 px-2 bg-emerald-600 text-white rounded text-[11px] font-medium hover:bg-emerald-700 transition-colors cursor-pointer">Inject Rake</button>
+                      </div>
                     </div>
-                    <p className="text-body-sm text-on-surface leading-snug">Slot identified for BOXN-NTPC between 12309 and 12310 crossing window.</p>
-                    <div className="mt-3 flex gap-2">
-                      <button className="flex-1 py-1 px-2 bg-emerald-600 text-white rounded text-[11px] font-medium hover:bg-emerald-700 transition-colors cursor-pointer">Inject Rake</button>
-                    </div>
-                  </div>
+                  )}
 
                   <div className="text-center py-6 text-zinc-400 font-body-sm italic">
                     Click a train on the Active Network chart to issue manual directives.
@@ -357,6 +381,35 @@ const DivisionOverview = () => {
                 </div>
               </>
             )}
+          </div>
+
+          {/* Engine Telemetry */}
+          <div className="bg-surface-container-lowest border border-zinc-200 rounded-lg shadow-xs p-card-padding flex-shrink-0">
+            <h3 className="font-label-caps text-zinc-500 mb-4 tracking-wider">CP-SAT Engine Telemetry</h3>
+            <div className="flex items-center justify-center mb-6">
+              <div className="relative w-32 h-32 flex items-center justify-center rounded-full bg-zinc-50 border-4 border-zinc-200">
+                <div className="absolute inset-0 rounded-full border-4 border-primary border-t-transparent border-r-transparent animate-spin" style={{animationDuration: '3s'}}></div>
+                <div className="absolute inset-0 rounded-full border-4 border-secondary border-b-transparent border-l-transparent animate-spin opacity-50" style={{animationDuration: '4s', animationDirection: 'reverse'}}></div>
+                <div className="flex flex-col items-center">
+                  <span className="font-headline-lg text-on-surface">42<span className="text-[14px] text-zinc-400">%</span></span>
+                  <span className="font-label-caps text-zinc-500">LOAD</span>
+                </div>
+              </div>
+            </div>
+            <div className="space-y-3">
+              <div className="flex justify-between items-center text-body-sm">
+                <span className="text-zinc-500">Solver Status</span>
+                <span className="text-secondary font-medium flex items-center gap-1"><div className="w-1.5 h-1.5 rounded-full bg-secondary"></div> RUNNING</span>
+              </div>
+              <div className="flex justify-between items-center text-body-sm">
+                <span className="text-zinc-500">Last Solution</span>
+                <span className="font-table-num text-zinc-700">12s ago</span>
+              </div>
+              <div className="flex justify-between items-center text-body-sm">
+                <span className="text-zinc-500">Memory Usage</span>
+                <span className="font-table-num text-zinc-700">1.2 GB</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>

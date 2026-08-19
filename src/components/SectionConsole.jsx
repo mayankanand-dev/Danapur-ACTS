@@ -4,11 +4,25 @@ import squeezeData from '../data/squeeze_opportunities.json';
 import topologyData from '../data/danapur_topology.json';
 
 const SectionConsole = ({ sectionId }) => {
+  const [selectedTrain, setSelectedTrain] = useState(null);
   const [squeezeExecuted, setSqueezeExecuted] = useState(false);
   const [delay, setDelay] = useState(5);
   const [speedRestr, setSpeedRestr] = useState(110);
   const [locoDead, setLocoDead] = useState(false);
   const [simulateImpact, setSimulateImpact] = useState(false);
+
+  const getReliefLogistics = (section) => {
+    const s = (section || '').toUpperCase();
+    if (s.includes('DDU-BXR')) return { yard: 'Pt. Deen Dayal Upadhyaya (DDU) Yard', eta: '45 mins' };
+    if (s.includes('BXR-ARA')) return { yard: 'Buxar Loco Shed', eta: '35 mins' };
+    if (s.includes('ARA-DNR')) return { yard: 'Danapur Yard', eta: '25 mins' };
+    if (s.includes('DNR-PNBE')) return { yard: 'Danapur Yard', eta: '15 mins' };
+    if (s.includes('PNBE-FUT')) return { yard: 'Patna Jn Yard', eta: '20 mins' };
+    if (s.includes('FUT-BKP')) return { yard: 'Mokama Yard', eta: '40 mins' };
+    if (s.includes('BKP-RGD')) return { yard: 'Bakhtiyarpur Yard', eta: '30 mins' };
+    return { yard: 'Nearest Divisional Yard', eta: '45 mins' };
+  };
+  const relief = getReliefLogistics(sectionId);
 
   const activeTrains = trainsData.filter(t => t.section_id.toLowerCase() === sectionId.toLowerCase()) || [];
   const squeeze = squeezeData.find(s => s.section_id.toLowerCase() === sectionId.toLowerCase() && s.status === 'AVAILABLE');
@@ -20,6 +34,55 @@ const SectionConsole = ({ sectionId }) => {
   const handleSimulate = () => {
     setSimulateImpact(true);
     setTimeout(() => setSimulateImpact(false), 3000); // stay 3s to show impact
+  };
+
+  // Sections for the division-wide map with precise X/Y coordinates on the PDF image
+  const sectionCoords = [
+    { id: 'DDU', x: 2, y: 53 },
+    { id: 'BXR', x: 31, y: 48 },
+    { id: 'ARA', x: 50, y: 46 },
+    { id: 'DNR', x: 58, y: 46 },
+    { id: 'PNBE', x: 63, y: 46 },
+    { id: 'FUT', x: 67, y: 46 },
+    { id: 'BKP', x: 72, y: 49 },
+    { id: 'MKA', x: 92, y: 34 },
+    { id: 'RGD', x: 75, y: 70 }
+  ];
+
+  const getTrainPosition = (sectionId, idx, direction = 'UP') => {
+    const parts = (sectionId || '').split('-');
+    let startNode = sectionCoords.find(s => s.id === parts[0]);
+    let endNode = sectionCoords.find(s => s.id === parts[1]);
+    
+    if (!startNode || !endNode) {
+      const match = sectionCoords.find(s => (sectionId || '').includes(s.id));
+      startNode = match || sectionCoords[0];
+      const sIdx = sectionCoords.indexOf(startNode);
+      endNode = sectionCoords[Math.min(sIdx + 1, sectionCoords.length - 1)];
+    }
+
+    const fraction = 0.2 + (idx % 4) * 0.2; 
+    let left = startNode.x + (endNode.x - startNode.x) * fraction;
+    let top = startNode.y + (endNode.y - startNode.y) * fraction;
+    
+    if (direction === 'UP') {
+      top -= 1.5;
+      left -= 0.5;
+    } else {
+      top += 1.5;
+      left += 0.5;
+    }
+    
+    return { left, top };
+  };
+
+  const [executingPlan, setExecutingPlan] = useState(false);
+  const handleExecutePlan = () => {
+    setExecutingPlan(true);
+    setTimeout(() => {
+      setExecutingPlan(false);
+      setSqueezeExecuted(true); // Automatically execute the squeeze as part of optimal plan
+    }, 2000);
   };
 
   return (
@@ -46,9 +109,9 @@ const SectionConsole = ({ sectionId }) => {
               </span>
             </div>
           </div>
-          <button className="bg-primary hover:bg-surface-tint text-on-primary font-body-sm px-6 py-2 rounded-full transition-colors flex items-center gap-2 shadow-sm">
-            <span className="material-symbols-outlined text-[18px]">bolt</span>
-            Execute Optimal Plan
+          <button onClick={handleExecutePlan} className="bg-primary hover:bg-surface-tint text-on-primary font-body-sm px-6 py-2 rounded-full transition-colors flex items-center gap-2 shadow-sm">
+            {executingPlan ? <span className="material-symbols-outlined animate-spin text-[18px]">sync</span> : <span className="material-symbols-outlined text-[18px]">bolt</span>}
+            {executingPlan ? 'Executing...' : 'Execute Optimal Plan'}
           </button>
         </div>
 
@@ -86,149 +149,75 @@ const SectionConsole = ({ sectionId }) => {
           </div>
         )}
 
-        {/* Interactive Track Schematic */}
-        <div className="bg-surface-container-lowest rounded-xl shadow-sm border border-zinc-200 p-card-padding flex flex-col h-56 w-full flex-shrink-0">
-          <div className="flex items-center justify-between mb-4">
-            <span className="font-headline-sm text-headline-sm text-on-surface">Interactive Track Schematic</span>
-            <span className="px-3 py-1 bg-surface-container-low text-zinc-600 font-label-caps rounded-full">LIVE VIEW</span>
-          </div>
-          <div className="flex-1 w-full bg-surface-bright rounded-lg border border-zinc-200 relative overflow-hidden flex items-center p-8">
-            
-            {/* Realistic Railway Track */}
-            <div className="absolute w-full h-3 left-0 top-1/2 -translate-y-1/2 flex items-center">
-              <div className="absolute w-full h-[2px] bg-zinc-500 top-0"></div>
-              <div className="absolute w-full h-[2px] bg-zinc-500 bottom-0"></div>
-              <div className="absolute w-full h-[12px] bg-[repeating-linear-gradient(90deg,transparent,transparent_8px,#a1a1aa_8px,#a1a1aa_12px)]"></div>
-            </div>
-
-            <div className="flex justify-between w-full relative z-10">
-              <div className="flex flex-col items-center gap-2">
-                <div className="w-4 h-4 rounded-full bg-indigo-50 border-2 border-primary relative">
-                  <div className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-500 animate-ping"></div>
-                </div>
-                <span className="font-table-num text-table-num text-primary font-bold bg-surface-bright px-1">START</span>
-              </div>
-              <div className="flex flex-col items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-surface-container-lowest border-2 border-zinc-400"></div>
-                <span className="font-table-num text-table-num text-zinc-600 bg-surface-bright px-1">LOOP 1</span>
-              </div>
-              <div className="flex flex-col items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-surface-container-lowest border-2 border-zinc-400"></div>
-                <span className="font-table-num text-table-num text-zinc-600 bg-surface-bright px-1">LOOP 2</span>
-              </div>
-              <div className="flex flex-col items-center gap-2">
-                <div className="w-4 h-4 rounded-full bg-indigo-50 border-2 border-primary"></div>
-                <span className="font-table-num text-table-num text-primary font-bold bg-surface-bright px-1">END</span>
-              </div>
+        {/* Middle Section: Map + Workbench */}
+        <div className="flex flex-col xl:flex-row gap-6 w-full">
+          
+          {/* Interactive Track Schematic */}
+          <div className="bg-surface-container-lowest rounded-xl shadow-sm border border-zinc-200 p-card-padding flex flex-col w-full xl:w-[70%] flex-shrink-0">
+            <div className="flex items-center justify-between mb-4">
+              <span className="font-headline-sm text-headline-sm text-on-surface">Interactive Track Schematic - {sectionId}</span>
+              <span className="px-3 py-1 bg-rose-50 text-rose-600 font-label-caps rounded-full flex items-center gap-1.5 border border-rose-200 shadow-sm">
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>
+                LIVE VIEW
+              </span>
             </div>
             
-            {activeTrains.map((train, idx) => {
-               // Distribute positions based on length to prevent overlap
-               const spacing = activeTrains.length > 1 ? 60 / (activeTrains.length - 1) : 0;
-               const pos = 20 + (idx * spacing);
-               
-               const isRajdhaniSimulated = simulateImpact && train.train_type === 'RAJDHANI';
+            <div className="flex-1 w-full bg-surface-bright rounded-lg border border-zinc-200 relative overflow-hidden flex items-center justify-center p-4">
+              <div className="relative w-full shadow-sm rounded border border-zinc-200/50 bg-white" style={{ aspectRatio: '864/612' }}>
+                <img src="/system-map.png" alt="Danapur System Map" className="absolute inset-0 w-full h-full opacity-90" />
+                
+                {/* Trains Overlay */}
+                <div className="absolute inset-0 z-20">
+                  {activeTrains.map((train, idx) => {
+                     const pos = getTrainPosition(train.section_id, idx, train.direction);
+                     const isSelected = selectedTrain === train.train_id;
 
-               return (
-                 <div key={train.train_id} style={{ left: `${pos}%` }} className={`absolute top-1/2 -translate-y-1/2 ${idx % 2 === 0 ? '-mt-6' : 'translate-y-3'} ${train.train_type === 'VANDE_BHARAT' ? 'bg-primary' : train.train_type === 'RAJDHANI' ? 'bg-rose-600' : 'bg-slate-600'} text-white font-table-num text-[10px] px-2 py-1 rounded shadow-md transition-all duration-500 hover:scale-110 cursor-pointer flex items-center gap-1.5 z-20`}>
-                  <span className="material-symbols-outlined text-[14px]">train</span>
-                  <span className="font-semibold">{train.train_id}</span>
-                  {isRajdhaniSimulated && <span className="absolute -top-3 -right-2 bg-amber-500 text-white rounded-full px-1 text-[8px] animate-bounce">+{delay}m</span>}
-                 </div>
-               )
-            })}
-            
-            {squeezeExecuted && (
-                <div style={{ left: `50%` }} className={`absolute top-1/2 -translate-y-1/2 -mt-6 bg-emerald-600 text-white font-table-num text-[10px] px-2 py-1 rounded shadow-md transition-all duration-500 flex items-center gap-1.5 z-20`}>
-                  <span className="material-symbols-outlined text-[14px]">train</span>
-                  <span className="font-semibold">BOXN-INJ</span>
-                </div>
-            )}
+                     let colorClass = 'bg-slate-600';
+                     if (train.train_type === 'VANDE_BHARAT') colorClass = 'bg-primary';
+                     if (train.train_type === 'RAJDHANI') colorClass = 'bg-rose-600';
+                     if (train.train_type === 'EXPRESS' || train.train_type === 'SUPERFAST') colorClass = 'bg-sky-600';
+                     if (train.train_type === 'COMMUTER') colorClass = 'bg-amber-600';
 
-            {locoDead && (
-                <div style={{ left: `75%` }} className={`absolute top-1/2 -translate-y-1/2 translate-y-3 bg-red-700 text-white font-table-num text-[10px] px-2 py-1 rounded shadow-md flex items-center gap-1.5 z-20 animate-pulse border-2 border-white`}>
-                  <span className="material-symbols-outlined text-[14px]">warning</span>
-                  <span className="font-semibold">DEAD LOCO</span>
-                </div>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-col xl:flex-row gap-6 h-full w-full">
-          {/* Active Roster */}
-          <div className="w-full xl:w-[70%] bg-surface-container-lowest rounded-xl border border-zinc-200 shadow-sm flex flex-col overflow-hidden">
-            <div className="p-4 border-b border-zinc-200 bg-surface flex justify-between items-center">
-              <h2 className="font-headline-sm text-headline-sm text-on-surface">Active Roster: {sectionId}</h2>
-              <div className="flex gap-2">
-                <span className="px-3 py-1 bg-surface-container-high text-zinc-600 font-label-caps rounded text-[10px] uppercase">Filter: All</span>
-              </div>
-            </div>
-            <div className="w-full overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-surface-bright text-zinc-400 border-b border-zinc-200">
-                    <th className="font-label-caps px-4 py-3 font-semibold">Tr. No</th>
-                    <th className="font-label-caps px-4 py-3 font-semibold">Type/Priority</th>
-                    <th className="font-label-caps px-4 py-3 font-semibold">ETA ENTRY</th>
-                    <th className="font-label-caps px-4 py-3 font-semibold">ETA EXIT</th>
-                    <th className="font-label-caps px-4 py-3 font-semibold text-right">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-100 font-body-sm bg-surface-container-lowest text-on-surface">
-                  {activeTrains.map(train => {
-                    const isRajdhaniSimulated = simulateImpact && train.train_type === 'RAJDHANI';
-                    const isDelayed = train.current_status !== 'ON_TIME' || isRajdhaniSimulated;
-                    
-                    return (
-                      <tr key={train.train_id} className="hover:bg-zinc-50 transition-colors group">
-                        <td className="px-4 py-3 font-table-num font-medium flex items-center gap-2">
-                          <div className={`w-2 h-2 rounded-full ${train.train_type === 'VANDE_BHARAT' ? 'bg-primary' : train.train_type === 'RAJDHANI' ? 'bg-rose-600' : 'bg-slate-500'}`}></div>
-                          {train.train_id}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-col">
-                            <span className="font-medium">{train.train_name}</span>
-                            <span className="text-zinc-400 text-[11px]">P{train.priority_rank}</span>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 font-table-num">{train.actual_entry}</td>
-                        <td className="px-4 py-3 font-table-num">
-                            {train.projected_exit}
-                            {isRajdhaniSimulated && <span className="text-amber-600 ml-1 font-bold">+{delay}m</span>}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${isDelayed ? 'bg-amber-50 text-amber-700 border border-amber-100' : 'bg-emerald-50 text-emerald-700 border border-emerald-100'}`}>
-                            {isRajdhaniSimulated ? 'DELAYED' : train.current_status.replace('_', ' ')}
-                          </span>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                  
-                  {squeezeExecuted && (
-                    <tr className="hover:bg-zinc-50 transition-colors group bg-emerald-50/50">
-                      <td className="px-4 py-3 font-table-num font-medium flex items-center gap-2">
-                        <div className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></div>
-                        BOXN-INJ
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-col">
-                          <span className="font-medium text-emerald-700">Injected Freight</span>
-                          <span className="text-zinc-400 text-[11px]">P6 Low</span>
+                     return (
+                        <div 
+                          key={train.train_id}
+                          onClick={(e) => { e.stopPropagation(); setSelectedTrain(train.train_id); }}
+                          style={{ left: `${pos.left}%`, top: `${pos.top}%` }}
+                          className={`absolute -translate-x-1/2 -translate-y-1/2 ${colorClass} text-white font-table-num text-[10px] px-2 py-1 rounded shadow-md transition-all duration-300 cursor-pointer flex items-center gap-1.5 ${isSelected ? 'scale-125 z-30 ring-2 ring-white ring-offset-1' : 'hover:scale-110 z-20'}`}
+                        >
+                          {train.is_dead_loco && <span className="absolute -top-3 -right-3 w-3 h-3 bg-rose-500 rounded-full animate-ping"></span>}
+                          {simulateImpact && isSelected && (
+                            <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-rose-100 text-rose-700 px-2 py-0.5 rounded text-[10px] font-bold shadow-sm animate-bounce">
+                               +{delay}m
+                            </div>
+                          )}
+                          <span className="material-symbols-outlined text-[14px]">train</span>
+                          <span className="font-semibold">{train.train_id}</span>
                         </div>
-                      </td>
-                      <td className="px-4 py-3 font-table-num">14:15</td>
-                      <td className="px-4 py-3 font-table-num">14:43</td>
-                      <td className="px-4 py-3 text-right">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-100">Squeezed</span>
-                      </td>
-                    </tr>
+                     )
+                  })}
+
+                  {/* Squeeze Mock Injection */}
+                  {squeezeExecuted && squeeze && (
+                     <div 
+                        style={{ left: '50%', top: '50%' }}
+                        className={`absolute -translate-x-1/2 -translate-y-1/2 bg-emerald-600 text-white font-table-num text-[10px] px-2 py-1 rounded shadow-md pointer-events-none flex items-center gap-1.5 animate-pulse z-40 ring-2 ring-emerald-300`}
+                      >
+                        <span className="material-symbols-outlined text-[14px]">train</span>
+                        <span className="font-semibold">BOXN-INJ</span>
+                     </div>
                   )}
-                  {activeTrains.length === 0 && (
-                      <tr><td colSpan="5" className="text-center py-4 text-zinc-400 font-body-sm italic">No active trains in this section.</td></tr>
+                  {locoDead && (
+                     <div 
+                        style={{ left: '60%', top: '48%' }}
+                        className={`absolute -translate-x-1/2 -translate-y-1/2 bg-red-700 text-white font-table-num text-[10px] px-2 py-1 rounded shadow-md flex items-center gap-1.5 z-20 animate-pulse border-2 border-white`}
+                      >
+                        <span className="material-symbols-outlined text-[14px]">warning</span>
+                        <span className="font-semibold">DEAD LOCO</span>
+                     </div>
                   )}
-                </tbody>
-              </table>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -243,8 +232,10 @@ const SectionConsole = ({ sectionId }) => {
               <div className="flex flex-col gap-5">
                 <div className="flex flex-col gap-2">
                   <div className="flex justify-between items-center">
-                    <label className="font-body-sm text-body-sm text-on-surface">Rajdhani Delay Injector</label>
-                    <span className="font-table-num text-table-num text-rose-600 font-bold">+{delay} min</span>
+                    <label className="font-body-sm text-body-sm text-on-surface truncate pr-2">
+                      {selectedTrain ? `Delay Injector: ${selectedTrain}` : 'Global Delay Injector'}
+                    </label>
+                    <span className="font-table-num text-table-num text-rose-600 font-bold flex-shrink-0">+{delay} min</span>
                   </div>
                   <input type="range" min="0" max="60" value={delay} onChange={(e) => setDelay(Number(e.target.value))} className="w-full h-1 bg-zinc-200 rounded-lg appearance-none cursor-pointer accent-primary" />
                 </div>
@@ -261,10 +252,11 @@ const SectionConsole = ({ sectionId }) => {
                   Declare Dead Loco
                 </button>
 
-                <button onClick={handleSimulate} className={`mt-2 w-full py-2 ${simulateImpact ? 'bg-primary-fixed text-on-primary-fixed' : 'bg-primary text-on-primary'} font-body-sm rounded-md transition-colors flex justify-center items-center gap-2`}>
+                <button onClick={handleSimulate} disabled={!selectedTrain} className={`mt-2 w-full py-2 ${!selectedTrain ? 'bg-zinc-100 text-zinc-400 cursor-not-allowed' : simulateImpact ? 'bg-primary-fixed text-on-primary-fixed' : 'bg-primary text-on-primary'} font-body-sm rounded-md transition-colors flex justify-center items-center gap-2`}>
                   {simulateImpact ? <span className="material-symbols-outlined animate-spin text-[16px]">sync</span> : null}
                   Simulate Impact
                 </button>
+                {!selectedTrain && <span className="text-[11px] text-center text-amber-600 font-medium mt-[-4px]">Select a train on the map to simulate.</span>}
               </div>
             </div>
 
@@ -280,7 +272,7 @@ const SectionConsole = ({ sectionId }) => {
                     <div className="absolute left-0 top-1 w-6 h-6 rounded-full bg-rose-100 border-2 border-surface-container-lowest flex items-center justify-center z-10">
                       <span className="material-symbols-outlined text-[12px] text-rose-700">warning</span>
                     </div>
-                    <p className="font-body-sm text-body-sm text-on-surface leading-tight mb-1">Loco breakdown declared. Relief loco dispatched from Danapur Yard. ETA: 14 mins.</p>
+                    <p className="font-body-sm text-body-sm text-on-surface leading-tight mb-1">Loco breakdown declared{selectedTrain ? ` for ${selectedTrain}` : ''}. Relief loco dispatched from {relief.yard}. ETA: {relief.eta}.</p>
                     <span className="font-label-caps text-label-caps text-zinc-400">LIVE</span>
                   </div>
                 )}
@@ -289,7 +281,11 @@ const SectionConsole = ({ sectionId }) => {
                     <div className="absolute left-0 top-1 w-6 h-6 rounded-full bg-amber-100 border-2 border-surface-container-lowest flex items-center justify-center z-10">
                       <span className="material-symbols-outlined text-[12px] text-amber-700">route</span>
                     </div>
-                    <p className="font-body-sm text-body-sm text-on-surface leading-tight mb-1">Re-routing trains to accommodate +{delay}m delay. Recalculating slot priorities.</p>
+                    <p className="font-body-sm text-body-sm text-on-surface leading-tight mb-1">
+                      {selectedTrain 
+                        ? `Re-routing adjacent trains to accommodate +${delay}m delay for ${selectedTrain}. Recalculating slot priorities.` 
+                        : `Re-routing trains to accommodate +${delay}m section delay. Recalculating slot priorities.`}
+                    </p>
                     <span className="font-label-caps text-label-caps text-zinc-400">JUST NOW</span>
                   </div>
                 )}
@@ -302,6 +298,83 @@ const SectionConsole = ({ sectionId }) => {
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* Bottom Section: Active Roster */}
+        <div className="w-full bg-surface-container-lowest rounded-xl border border-zinc-200 shadow-sm flex flex-col overflow-hidden">
+          <div className="p-4 border-b border-zinc-200 bg-surface flex justify-between items-center">
+            <h2 className="font-headline-sm text-headline-sm text-on-surface">Active Roster: {sectionId}</h2>
+            <div className="flex gap-2">
+              <span className="px-3 py-1 bg-surface-container-high text-zinc-600 font-label-caps rounded text-[10px] uppercase">Filter: All</span>
+            </div>
+          </div>
+          <div className="w-full overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-surface-bright text-zinc-400 border-b border-zinc-200">
+                  <th className="font-label-caps px-4 py-3 font-semibold">Tr. No</th>
+                  <th className="font-label-caps px-4 py-3 font-semibold">Type/Priority</th>
+                  <th className="font-label-caps px-4 py-3 font-semibold">ETA ENTRY</th>
+                  <th className="font-label-caps px-4 py-3 font-semibold">ETA EXIT</th>
+                  <th className="font-label-caps px-4 py-3 font-semibold text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100 font-body-sm bg-surface-container-lowest text-on-surface">
+                {activeTrains.map(train => {
+                  const isSimulated = simulateImpact && train.train_id === selectedTrain;
+                  const isDelayed = train.current_status !== 'ON_TIME' || isSimulated;
+                  
+                  return (
+                    <tr key={train.train_id} className={`hover:bg-zinc-50 transition-colors group ${selectedTrain === train.train_id ? 'bg-primary/5' : ''}`}>
+                      <td className="px-4 py-3 font-table-num font-medium flex items-center gap-2">
+                        <div className={`w-2 h-2 rounded-full ${train.train_type === 'VANDE_BHARAT' ? 'bg-primary' : train.train_type === 'RAJDHANI' ? 'bg-rose-600' : 'bg-slate-500'}`}></div>
+                        {train.train_id}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-col">
+                          <span className="font-medium">{train.train_name}</span>
+                          <span className="text-zinc-400 text-[11px]">P{train.priority_rank}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 font-table-num">{train.actual_entry}</td>
+                      <td className="px-4 py-3 font-table-num">
+                          {train.projected_exit}
+                          {isSimulated && <span className="text-amber-600 ml-1 font-bold">+{delay}m</span>}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${isDelayed ? 'bg-amber-50 text-amber-700 border border-amber-100' : 'bg-emerald-50 text-emerald-700 border border-emerald-100'}`}>
+                          {isSimulated ? 'DELAYED' : train.current_status.replace('_', ' ')}
+                        </span>
+                      </td>
+                    </tr>
+                  )
+                })}
+                
+                {squeezeExecuted && (
+                  <tr className="hover:bg-zinc-50 transition-colors group bg-emerald-50/50">
+                    <td className="px-4 py-3 font-table-num font-medium flex items-center gap-2">
+                      <div className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></div>
+                      BOXN-INJ
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-col">
+                        <span className="font-medium text-emerald-700">Injected Freight</span>
+                        <span className="text-zinc-400 text-[11px]">P6 Low</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 font-table-num">14:15</td>
+                    <td className="px-4 py-3 font-table-num">14:43</td>
+                    <td className="px-4 py-3 text-right">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-100">Squeezed</span>
+                    </td>
+                  </tr>
+                )}
+                {activeTrains.length === 0 && (
+                    <tr><td colSpan="5" className="text-center py-4 text-zinc-400 font-body-sm italic">No active trains in this section.</td></tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
