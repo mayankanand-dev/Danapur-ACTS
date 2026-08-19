@@ -1,0 +1,46 @@
+{
+  "division_id": "ECR-DNR",
+  "division_name": "Danapur Division, East Central Railway",
+  "operational_date": "2026-03-31",
+  "sections": [
+    {
+      "id": "DNR-PNBE",
+      "name": "Danapur - Patna Junction",
+      "length_km": 7.7,
+      "tracks": 3,
+      "max_permissible_speed": 110,
+      "signalling_type": "AUTOMATIC_BLOCK",
+      "critical_block_time_min": 5.2,
+      "baseline_capacity_trains_day": 102,
+      "optimized_multiplier": 1.33,
+      "stations": [
+        {
+          "code": "DNR",
+          "name": "Danapur",
+          "km": 551.2,
+          "category": "DIVISIONAL_HQ",
+          "platforms": 5,
+          "loops": ["UP Loop 1", "UP Loop 2", "DN Loop 1", "DN Goods Siding"],
+          "loco_depot": true
+        },
+        {
+          "code": "PWS",
+          "name": "Phulwari Sharif",
+          "km": 547.2,
+          "category": "HALT_STATION",
+          "platforms": 2,
+          "loops": []
+        },
+        {
+          "code": "PNBE",
+          "name": "Patna Junction",
+          "km": 543.5,
+          "category": "CENTRAL_TERMINAL",
+          "platforms": 10,
+          "loops": ["RRI Yard 1", "RRI Yard 2", "Coaching Siding"],
+          "loco_depot": true
+        }
+      ]
+    }
+  ]
+}

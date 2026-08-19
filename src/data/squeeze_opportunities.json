@@ -1,0 +1,14 @@
+[
+  {
+    "slot_id": "SQ-DNR-01",
+    "section_id": "DNR-PNBE",
+    "window_start": "14:15",
+    "window_end": "14:43",
+    "duration_minutes": 28,
+    "preceding_train": "13248 (Capital Exp)",
+    "following_train": "12309 (Rajdhani Exp)",
+    "recommended_train_type": "GOODS / PARCEL_SPECIAL",
+    "confidence_score": 0.96,
+    "status": "AVAILABLE"
+  }
+]
