@@ -2,6 +2,7 @@ import React from 'react';
 
 const sections = [
   { id: 'division-overview', label: 'Division Overview', icon: 'grid_view' },
+  { id: 'stats-overview', label: 'Stats Overview', icon: 'monitoring' },
   { id: 'ddu-bxr', label: 'DDU - BXR', icon: 'route' },
   { id: 'bxr-ara', label: 'BXR - ARA', icon: 'route' },
   { id: 'ara-dnr', label: 'ARA - DNR', icon: 'route' },

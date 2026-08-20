@@ -3,6 +3,7 @@ import TopNavbar from './components/TopNavbar';
 import SectionSidebar from './components/SectionSidebar';
 import DivisionOverview from './components/DivisionOverview';
 import SectionConsole from './components/SectionConsole';
+import StatsOverview from './components/StatsOverview';
 
 function App() {
   const [activeSection, setActiveSection] = useState('division-overview');
@@ -16,6 +17,8 @@ function App() {
         <main className="min-h-[calc(100vh-64px)] w-full p-margin-page">
           {activeSection === 'division-overview' ? (
             <DivisionOverview />
+          ) : activeSection === 'stats-overview' ? (
+            <StatsOverview />
           ) : (
             <SectionConsole sectionId={activeSection} />
           )}
